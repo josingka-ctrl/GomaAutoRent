@@ -19,6 +19,7 @@ class ApiConfig {
     //   return 'http://192.168.1.157:8001/api';
     // }
 
-    return 'http://192.168.1.41:8001/api';
+    // return 'http://192.168.1.41:8001/api';
+    return 'https://econome.site/api';
   }
 }
