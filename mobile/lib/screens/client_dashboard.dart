@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 
 import '../config/api_config.dart';
+import '../services/photo_url.dart';
 import '../main.dart';
 
 import 'client_vehicles_screen.dart';
@@ -829,13 +830,13 @@ class _ClientDashboardState
             .toString()
             .trim();
 
-    final uri = Uri.tryParse(photo);
+    final uri = photoUri(photo);
 
     if (uri != null &&
         (uri.scheme == 'http' ||
             uri.scheme == 'https')) {
       return Image.network(
-        photo,
+        uri.toString(),
 
         height: 170,
         width: double.infinity,

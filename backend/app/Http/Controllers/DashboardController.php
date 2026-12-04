@@ -20,7 +20,10 @@ class DashboardController extends Controller
             'reservations_refusees' => Reservation::where('statut', 'refusee')->count(),
             'reservations_annulees' => Reservation::where('statut', 'annulee')->count(),
             'reservations_terminees' => Reservation::where('statut', 'terminee')->count(),
-            'reservations_recentes' => Reservation::latest()->take(5)->get(),
+            'reservations_recentes' => Reservation::with(['user', 'vehicle'])
+                ->latest()
+                ->take(5)
+                ->get(),
         ]);
     }
 }

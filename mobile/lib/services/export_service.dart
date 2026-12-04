@@ -469,6 +469,91 @@ class ExportService {
     return pdf.save();
   }
 
+  static Future<Uint8List> genererPdfListe({
+    required String titre,
+    required List<String> entetes,
+    required List<List<String>> lignes,
+  }) async {
+    final pdf = pw.Document();
+    final police = await PdfGoogleFonts.nunitoRegular();
+    final policeGras = await PdfGoogleFonts.nunitoBold();
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4.landscape,
+        margin: const pw.EdgeInsets.all(35),
+        theme: pw.ThemeData.withFont(base: police, bold: policeGras),
+        header: (_) => pw.Container(
+          padding: const pw.EdgeInsets.only(bottom: 10),
+          decoration: const pw.BoxDecoration(
+            border: pw.Border(
+              bottom: pw.BorderSide(color: bleu, width: 2),
+            ),
+          ),
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                'GOMAAUTORENT',
+                style: pw.TextStyle(
+                  color: bleu,
+                  fontSize: 18,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+              pw.Text(formatDate(DateTime.now())),
+            ],
+          ),
+        ),
+        footer: (context) => pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.Text(
+            'Page ${context.pageNumber} / ${context.pagesCount}',
+            style: const pw.TextStyle(fontSize: 8),
+          ),
+        ),
+        build: (_) => [
+          pw.SizedBox(height: 18),
+          pw.Text(
+            titre.toUpperCase(),
+            style: pw.TextStyle(
+              color: bleu,
+              fontSize: 17,
+              fontWeight: pw.FontWeight.bold,
+            ),
+          ),
+          pw.SizedBox(height: 16),
+          if (lignes.isEmpty)
+            pw.Text('Aucune donnée à imprimer.')
+          else
+            tableau(entetes, lignes),
+        ],
+      ),
+    );
+
+    return pdf.save();
+  }
+
+  static Future<void> imprimerListeRapport({
+    required String titre,
+    required List<String> entetes,
+    required List<List<String>> lignes,
+  }) async {
+    final bytes = await genererPdfListe(
+      titre: titre,
+      entetes: entetes,
+      lignes: lignes,
+    );
+    final nom = titre
+        .replaceAll(RegExp(r'[^A-Za-z0-9_-]+'), '_')
+        .replaceAll(RegExp(r'_+'), '_');
+
+    await Printing.layoutPdf(
+      name: '${nomFichier()}_$nom.pdf',
+      onLayout: (_) async => bytes,
+    );
+  }
+
   // TELECHARGEMENT DU PDF
 
   static Future<void> exporterPdf(

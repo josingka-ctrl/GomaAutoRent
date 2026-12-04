@@ -1,25 +1,21 @@
-
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+
 import 'dart:convert';
 
 import '../config/api_config.dart';
+import '../services/photo_url.dart';
 
 class ClientProfileScreen extends StatefulWidget {
   final String token;
 
-  const ClientProfileScreen({
-    super.key,
-    required this.token,
-  });
+  const ClientProfileScreen({super.key, required this.token});
 
   @override
-  State<ClientProfileScreen> createState() =>
-      _ClientProfileScreenState();
+  State<ClientProfileScreen> createState() => _ClientProfileScreenState();
 }
 
-class _ClientProfileScreenState
-    extends State<ClientProfileScreen> {
+class _ClientProfileScreenState extends State<ClientProfileScreen> {
   static const bleu = Color(0xFF123B70);
 
   bool chargement = true;
@@ -44,46 +40,38 @@ class _ClientProfileScreenState
     });
 
     try {
-      final response = await http.get(
-        Uri.parse('${ApiConfig.baseUrl}/user'),
+      final response = await http
+          .get(
+            Uri.parse('${ApiConfig.baseUrl}/user'),
 
-        headers: {
-          'Accept': 'application/json',
-          'Authorization': 'Bearer ${widget.token}',
-        },
-      ).timeout(const Duration(seconds: 15));
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': 'Bearer ${widget.token}',
+            },
+          )
+          .timeout(const Duration(seconds: 15));
 
       if (!mounted) return;
 
       if (response.statusCode == 200) {
-        final data = jsonDecode(
-          utf8.decode(response.bodyBytes),
-        );
+        final data = jsonDecode(utf8.decode(response.bodyBytes));
 
         if (data is! Map) {
-          throw const FormatException(
-            'Format du profil invalide.',
-          );
+          throw const FormatException('Format du profil invalide.');
         }
 
-        final profil = data['user'] ??
-            data['data'] ??
-            data;
+        final profil = data['user'] ?? data['data'] ?? data;
 
         if (profil is! Map) {
-          throw const FormatException(
-            'Informations utilisateur invalides.',
-          );
+          throw const FormatException('Informations utilisateur invalides.');
         }
 
         setState(() {
-          utilisateur =
-              Map<String, dynamic>.from(profil);
+          utilisateur = Map<String, dynamic>.from(profil);
         });
       } else if (response.statusCode == 401) {
         setState(() {
-          erreur =
-              'Votre session a expiré. Reconnectez-vous.';
+          erreur = 'Votre session a expiré. Reconnectez-vous.';
         });
       } else if (response.statusCode == 403) {
         setState(() {
@@ -91,16 +79,14 @@ class _ClientProfileScreenState
         });
       } else {
         setState(() {
-          erreur =
-              'Impossible de charger votre profil.';
+          erreur = 'Impossible de charger votre profil.';
         });
       }
     } catch (e) {
       if (!mounted) return;
 
       setState(() {
-        erreur =
-            'Erreur de communication avec Laravel.';
+        erreur = 'Erreur de communication avec Laravel.';
       });
     } finally {
       if (mounted) {
@@ -118,19 +104,15 @@ class _ClientProfileScreenState
       return 'Non renseignée';
     }
 
-    final date = DateTime.tryParse(
-      valeur.toString(),
-    );
+    final date = DateTime.tryParse(valeur.toString());
 
     if (date == null) {
       return valeur.toString();
     }
 
-    final jour =
-        date.day.toString().padLeft(2, '0');
+    final jour = date.day.toString().padLeft(2, '0');
 
-    final mois =
-        date.month.toString().padLeft(2, '0');
+    final mois = date.month.toString().padLeft(2, '0');
 
     return '$jour/$mois/${date.year}';
   }
@@ -138,19 +120,15 @@ class _ClientProfileScreenState
   // RECUPERER LES INFORMATIONS
 
   String information(String cle) {
-    final valeur =
-        utilisateur[cle]?.toString().trim() ?? '';
+    final valeur = utilisateur[cle]?.toString().trim() ?? '';
 
-    return valeur.isEmpty
-        ? 'Non renseigné'
-        : valeur;
+    return valeur.isEmpty ? 'Non renseigné' : valeur;
   }
 
   // INITIALES DU CLIENT
 
   String get initiales {
-    final nom =
-        utilisateur['name']?.toString().trim() ?? '';
+    final nom = utilisateur['name']?.toString().trim() ?? '';
 
     if (nom.isEmpty) return 'C';
 
@@ -160,9 +138,7 @@ class _ClientProfileScreenState
       return mots.first[0].toUpperCase();
     }
 
-    return (
-      mots.first[0] + mots.last[0]
-    ).toUpperCase();
+    return (mots.first[0] + mots.last[0]).toUpperCase();
   }
 
   // LIBELLE DU ROLE
@@ -182,16 +158,9 @@ class _ClientProfileScreenState
 
   // LIGNE D'INFORMATION PERSONNELLE
 
-  Widget ligneInformation(
-    IconData icone,
-    String titre,
-    String valeur,
-  ) {
+  Widget ligneInformation(IconData icone, String titre, String valeur) {
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 18,
-        vertical: 8,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
 
       leading: Container(
         padding: const EdgeInsets.all(10),
@@ -201,20 +170,13 @@ class _ClientProfileScreenState
           borderRadius: BorderRadius.circular(8),
         ),
 
-        child: Icon(
-          icone,
-          color: bleu,
-          size: 24,
-        ),
+        child: Icon(icone, color: bleu, size: 24),
       ),
 
       title: Text(
         titre,
 
-        style: const TextStyle(
-          fontSize: 13,
-          color: Colors.grey,
-        ),
+        style: const TextStyle(fontSize: 13, color: Colors.grey),
       ),
 
       subtitle: Text(
@@ -232,6 +194,8 @@ class _ClientProfileScreenState
   // EN-TETE DU PROFIL
 
   Widget enteteProfil() {
+    final photo = photoUri(utilisateur['photo']);
+
     return Container(
       width: double.infinity,
 
@@ -247,16 +211,19 @@ class _ClientProfileScreenState
           CircleAvatar(
             radius: 48,
             backgroundColor: Colors.white,
-
-            child: Text(
-              initiales,
-
-              style: const TextStyle(
-                fontSize: 35,
-                fontWeight: FontWeight.bold,
-                color: bleu,
-              ),
-            ),
+            backgroundImage: photo == null
+                ? null
+                : NetworkImage(photo.toString()),
+            child: photo == null
+                ? Text(
+                    initiales,
+                    style: const TextStyle(
+                      fontSize: 35,
+                      fontWeight: FontWeight.bold,
+                      color: bleu,
+                    ),
+                  )
+                : null,
           ),
 
           const SizedBox(height: 18),
@@ -280,27 +247,18 @@ class _ClientProfileScreenState
 
             textAlign: TextAlign.center,
 
-            style: const TextStyle(
-              color: Colors.white70,
-              fontSize: 15,
-            ),
+            style: const TextStyle(color: Colors.white70, fontSize: 15),
           ),
 
           const SizedBox(height: 15),
 
           Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 18,
-              vertical: 8,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
 
             decoration: BoxDecoration(
-              color: Colors.white.withValues(
-                alpha: 0.15,
-              ),
+              color: Colors.white.withValues(alpha: 0.15),
 
-              borderRadius:
-                  BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(20),
             ),
 
             child: Text(
@@ -361,9 +319,7 @@ class _ClientProfileScreenState
           ligneInformation(
             Icons.calendar_today,
             'Date d’inscription',
-            afficherDate(
-              utilisateur['created_at'],
-            ),
+            afficherDate(utilisateur['created_at']),
           ),
 
           if (utilisateur['telephone'] != null) ...[
@@ -401,17 +357,12 @@ class _ClientProfileScreenState
         padding: const EdgeInsets.all(20),
 
         child: Column(
-          crossAxisAlignment:
-              CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
 
           children: [
             const Row(
               children: [
-                Icon(
-                  Icons.shield_outlined,
-                  color: bleu,
-                  size: 30,
-                ),
+                Icon(Icons.shield_outlined, color: bleu, size: 30),
 
                 SizedBox(width: 12),
 
@@ -457,10 +408,7 @@ class _ClientProfileScreenState
               'jamais votre mot de passe à une '
               'autre personne.',
 
-              style: TextStyle(
-                color: Colors.grey,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: Colors.grey, fontSize: 13),
             ),
           ],
         ),
@@ -479,11 +427,7 @@ class _ClientProfileScreenState
           mainAxisSize: MainAxisSize.min,
 
           children: [
-            const Icon(
-              Icons.error_outline,
-              size: 60,
-              color: Colors.red,
-            ),
+            const Icon(Icons.error_outline, size: 60, color: Colors.red),
 
             const SizedBox(height: 15),
 
@@ -524,9 +468,7 @@ class _ClientProfileScreenState
           IconButton(
             tooltip: 'Actualiser',
 
-            onPressed: chargement
-                ? null
-                : chargerProfil,
+            onPressed: chargement ? null : chargerProfil,
 
             icon: const Icon(Icons.refresh),
           ),
@@ -534,95 +476,79 @@ class _ClientProfileScreenState
       ),
 
       body: chargement
-          ? const Center(
-              child: CircularProgressIndicator(),
-            )
+          ? const Center(child: CircularProgressIndicator())
           : erreur != null
-              ? interfaceErreur()
-              : RefreshIndicator(
-                  onRefresh: chargerProfil,
+          ? interfaceErreur()
+          : RefreshIndicator(
+              onRefresh: chargerProfil,
 
-                  child: SingleChildScrollView(
-                    physics:
-                        const AlwaysScrollableScrollPhysics(),
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
 
-                    padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(20),
 
-                    child: Center(
-                      child: Container(
-                        constraints:
-                            const BoxConstraints(
-                          maxWidth: 700,
+                child: Center(
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 700),
+
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+
+                      children: [
+                        enteteProfil(),
+
+                        const SizedBox(height: 30),
+
+                        const Text(
+                          'Informations personnelles',
+
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: bleu,
+                          ),
                         ),
 
-                        child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.start,
+                        const SizedBox(height: 15),
 
-                          children: [
-                            enteteProfil(),
+                        informationsPersonnelles(),
 
-                            const SizedBox(height: 30),
+                        const SizedBox(height: 25),
 
-                            const Text(
-                              'Informations personnelles',
+                        securiteCompte(),
 
-                              style: TextStyle(
-                                fontSize: 22,
-                                fontWeight:
-                                    FontWeight.bold,
-                                color: bleu,
-                              ),
-                            ),
+                        const SizedBox(height: 25),
 
-                            const SizedBox(height: 15),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
 
-                            informationsPersonnelles(),
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.of(context).pop();
+                            },
 
-                            const SizedBox(height: 25),
+                            icon: const Icon(Icons.arrow_back),
 
-                            securiteCompte(),
-
-                            const SizedBox(height: 25),
-
-                            SizedBox(
-                              width: double.infinity,
-                              height: 50,
-
-                              child: OutlinedButton.icon(
-                                onPressed: () {
-                                  Navigator.of(context)
-                                      .pop();
-                                },
-
-                                icon: const Icon(
-                                  Icons.arrow_back,
-                                ),
-
-                                label: const Text(
-                                  'Retour à l’accueil',
-                                ),
-                              ),
-                            ),
-
-                            const SizedBox(height: 30),
-
-                            const Center(
-                              child: Text(
-                                '© 2026 GomaAutoRent',
-
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey,
-                                ),
-                              ),
-                            ),
-                          ],
+                            label: const Text('Retour à l’accueil'),
+                          ),
                         ),
-                      ),
+
+                        const SizedBox(height: 30),
+
+                        const Center(
+                          child: Text(
+                            '© 2026 GomaAutoRent',
+
+                            style: TextStyle(fontSize: 12, color: Colors.grey),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
+              ),
+            ),
     );
   }
 }

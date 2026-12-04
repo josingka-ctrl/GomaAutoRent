@@ -4,6 +4,8 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 
 import '../config/api_config.dart';
+import '../services/export_service.dart';
+import 'reservation_form_screen.dart';
 
 class ReservationsScreen extends StatefulWidget {
   final String token;
@@ -238,6 +240,115 @@ class _ReservationsScreenState
     }
   }
 
+  Future<void> ouvrirFormulaire([
+    Map<String, dynamic>? reservation,
+  ]) async {
+    final resultat = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ReservationFormScreen(
+          token: widget.token,
+          reservation: reservation,
+        ),
+      ),
+    );
+
+    if (resultat == true && mounted) {
+      await chargerReservations();
+    }
+  }
+
+  Future<void> supprimerReservation(Map<String, dynamic> reservation) async {
+    final confirmation = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Supprimer la réservation ?'),
+        content: Text('Réservation N° ${reservation['id']}'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmation != true || !mounted || modification) return;
+
+    setState(() {
+      modification = true;
+    });
+
+    try {
+      final response = await http.delete(
+        Uri.parse(
+          '${ApiConfig.baseUrl}/reservations/${reservation['id']}',
+        ),
+        headers: headers,
+      ).timeout(const Duration(seconds: 15));
+
+      if (!mounted) return;
+
+      if (response.statusCode == 204) {
+        message('Réservation supprimée.', Colors.green);
+        await chargerReservations();
+      } else {
+        final data = jsonDecode(utf8.decode(response.bodyBytes));
+        message(
+          data is Map
+              ? data['message']?.toString() ??
+                  'Suppression impossible (${response.statusCode}).'
+              : 'Suppression impossible (${response.statusCode}).',
+          Colors.red,
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        message('Erreur pendant la suppression : $error', Colors.red);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          modification = false;
+        });
+      }
+    }
+  }
+
+  Future<void> imprimerRapport() async {
+    try {
+      await ExportService.imprimerListeRapport(
+        titre: 'Rapport des réservations',
+        entetes: const [
+          'N°',
+          'Client',
+          'Véhicule',
+          'Début',
+          'Fin',
+          'Statut',
+          'Montant USD',
+        ],
+        lignes: reservations.map<List<String>>((reservation) {
+          final vehicle = reservation['vehicle'];
+          return [
+            '${reservation['id'] ?? ''}',
+            '${reservation['user']?['name'] ?? ''}',
+            '${vehicle?['marque'] ?? ''} ${vehicle?['modele'] ?? ''}'.trim(),
+            formaterDate(reservation['date_debut']),
+            formaterDate(reservation['date_fin']),
+            libelleStatut(reservation['statut']?.toString() ?? ''),
+            '${reservation['prix_total'] ?? '0'}',
+          ];
+        }).toList(),
+      );
+    } catch (error) {
+      message('Impression impossible : $error', Colors.red);
+    }
+  }
+
   List<dynamic> get reservationsFiltrees {
     if (filtre == 'toutes') {
       return reservations;
@@ -259,6 +370,11 @@ class _ReservationsScreenState
         foregroundColor: Colors.white,
         actions: [
           IconButton(
+            tooltip: 'Imprimer les réservations',
+            onPressed: chargement || modification ? null : imprimerRapport,
+            icon: const Icon(Icons.print),
+          ),
+          IconButton(
             tooltip: 'Actualiser',
             onPressed: chargement || modification
                 ? null
@@ -266,6 +382,15 @@ class _ReservationsScreenState
             icon: const Icon(Icons.refresh),
           ),
         ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: chargement || modification
+            ? null
+            : () => ouvrirFormulaire(),
+        backgroundColor: bleu,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add),
+        label: const Text('Ajouter'),
       ),
 
       body: Column(
@@ -559,6 +684,25 @@ class _ReservationsScreenState
                       color: Colors.grey,
                     ),
                   ),
+                OutlinedButton.icon(
+                  onPressed: modification
+                      ? null
+                      : () => ouvrirFormulaire(
+                            Map<String, dynamic>.from(reservation as Map),
+                          ),
+                  icon: const Icon(Icons.edit),
+                  label: const Text('Modifier'),
+                ),
+                TextButton.icon(
+                  onPressed: modification
+                      ? null
+                      : () => supprimerReservation(
+                            Map<String, dynamic>.from(reservation as Map),
+                          ),
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Supprimer'),
+                  style: TextButton.styleFrom(foregroundColor: Colors.red),
+                ),
               ],
             ),
           ],

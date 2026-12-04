@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
+import '../services/export_service.dart';
+import '../services/photo_url.dart';
+import 'client_form_screen.dart';
 
 class ClientsScreen extends StatefulWidget {
   final String token;
@@ -234,6 +237,110 @@ class _ClientsScreenState extends State<ClientsScreen> {
     throw Exception('Historique indisponible (${response.statusCode})');
   }
 
+  Future<void> ouvrirFormulaire([Map<String, dynamic>? client]) async {
+    final resultat = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ClientFormScreen(
+          token: widget.token,
+          client: client,
+        ),
+      ),
+    );
+
+    if (resultat == true && mounted) {
+      await chargerClients();
+    }
+  }
+
+  Future<void> supprimerClient(Map<String, dynamic> client) async {
+    final confirmation = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Supprimer le client ?'),
+        content: Text(
+          'Voulez-vous supprimer ${client['name']} ? '
+          'Un client ayant des réservations ne peut pas être supprimé.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmation != true || !mounted) return;
+
+    try {
+      final response = await http.delete(
+        Uri.parse('${ApiConfig.baseUrl}/clients/${client['id']}'),
+        headers: {
+          'Authorization': 'Bearer ${widget.token}',
+          'Accept': 'application/json',
+        },
+      ).timeout(const Duration(seconds: 15));
+
+      if (!mounted) return;
+
+      if (response.statusCode == 204) {
+        afficherMessage('Client supprimé.', Colors.green);
+        await chargerClients();
+      } else {
+        final data = jsonDecode(utf8.decode(response.bodyBytes));
+        afficherMessage(
+          data is Map
+              ? data['message']?.toString() ??
+                  'Suppression impossible (${response.statusCode}).'
+              : 'Suppression impossible (${response.statusCode}).',
+          Colors.red,
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      afficherMessage('Erreur pendant la suppression : $error', Colors.red);
+    }
+  }
+
+  void afficherMessage(String texte, Color couleur) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(texte), backgroundColor: couleur),
+    );
+  }
+
+  Future<void> imprimerRapport() async {
+    try {
+      await ExportService.imprimerListeRapport(
+        titre: 'Rapport des clients',
+        entetes: const [
+          'N°',
+          'Client',
+          'E-mail',
+          'Réservations',
+          'Terminées',
+          'Montant USD',
+        ],
+        lignes: clients.map<List<String>>((client) {
+          return [
+            '${client['id'] ?? ''}',
+            '${client['name'] ?? ''}',
+            '${client['email'] ?? ''}',
+            '${client['total_reservations'] ?? 0}',
+            '${client['reservations_terminees'] ?? 0}',
+            montant(client['montant_total']).toStringAsFixed(2),
+          ];
+        }).toList(),
+      );
+    } catch (error) {
+      afficherMessage('Impression impossible : $error', Colors.red);
+    }
+  }
+
   String libelleStatut(dynamic statut) {
     switch (statut) {
       case 'en_attente':
@@ -341,10 +448,18 @@ class _ClientsScreenState extends State<ClientsScreen> {
                 CircleAvatar(
                   radius: 25,
                   backgroundColor: bleu,
-                  child: Text(
-                    nom.isEmpty ? '?' : nom.substring(0, 1).toUpperCase(),
-                    style: const TextStyle(color: Colors.white, fontSize: 22),
-                  ),
+                  backgroundImage: photoUri(client['photo']) == null
+                      ? null
+                      : NetworkImage(photoUri(client['photo']).toString()),
+                  child: photoUri(client['photo']) == null
+                      ? Text(
+                          nom.isEmpty ? '?' : nom.substring(0, 1).toUpperCase(),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                          ),
+                        )
+                      : null,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -404,18 +519,35 @@ class _ClientsScreenState extends State<ClientsScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: bleu,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.all(14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: bleu,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => afficherHistorique(client),
+                  icon: const Icon(Icons.history),
+                  label: const Text('Historique'),
                 ),
-                onPressed: () => afficherHistorique(client),
-                icon: const Icon(Icons.history),
-                label: const Text('Consulter l’historique'),
-              ),
+                OutlinedButton.icon(
+                  onPressed: () => ouvrirFormulaire(
+                    Map<String, dynamic>.from(client as Map),
+                  ),
+                  icon: const Icon(Icons.edit),
+                  label: const Text('Modifier'),
+                ),
+                TextButton.icon(
+                  onPressed: () => supprimerClient(
+                    Map<String, dynamic>.from(client as Map),
+                  ),
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Supprimer'),
+                  style: TextButton.styleFrom(foregroundColor: Colors.red),
+                ),
+              ],
             ),
           ],
         ),
@@ -435,11 +567,23 @@ class _ClientsScreenState extends State<ClientsScreen> {
         foregroundColor: Colors.white,
         actions: [
           IconButton(
+            onPressed: chargement ? null : imprimerRapport,
+            icon: const Icon(Icons.print),
+            tooltip: 'Imprimer la liste des clients',
+          ),
+          IconButton(
             onPressed: chargement ? null : chargerClients,
             icon: const Icon(Icons.refresh),
             tooltip: 'Actualiser',
           ),
         ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: chargement ? null : () => ouvrirFormulaire(),
+        backgroundColor: bleu,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.person_add_alt_1),
+        label: const Text('Ajouter un client'),
       ),
       body: chargement
           ? const Center(child: CircularProgressIndicator())

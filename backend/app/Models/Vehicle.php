@@ -28,4 +28,9 @@ class Vehicle extends Model
         'kilometrage' => 'integer',
         'prix_journalier' => 'decimal:2',
     ];
+
+    public function reservations()
+    {
+        return $this->hasMany(Reservation::class);
+    }
 }

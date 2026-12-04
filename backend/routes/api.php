@@ -10,6 +10,7 @@ use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\StatistiqueController;
+use App\Http\Controllers\UserController;
 
 /*
 |--------------------------------------------------------------------------
@@ -61,17 +62,8 @@ Route::middleware('auth:sanctum')->group(function () {
         'logout'
     ]);
 
-    // Liste des réservations
-    Route::get('/reservations', [
-        ReservationController::class,
-        'index'
-    ]);
-
-    // Nouvelle réservation
-    Route::post('/reservations', [
-        ReservationController::class,
-        'store'
-    ]);
+    Route::apiResource('reservations', ReservationController::class)
+        ->only(['index', 'store', 'show', 'update', 'destroy']);
 
 });
 
@@ -109,17 +101,13 @@ Route::middleware([
         'updateStatus'
     ]);
 
-    // Liste des clients
-    Route::get('/clients', [
-        ClientController::class,
-        'index'
-    ]);
+    // Gestion des clients
+    Route::apiResource('clients', ClientController::class)
+        ->only(['index', 'store', 'show', 'update', 'destroy']);
 
-    // Détails et historique du client
-    Route::get('/clients/{id}', [
-        ClientController::class,
-        'show'
-    ]);
+    // Gestion des utilisateurs et de leurs rôles
+    Route::apiResource('users', UserController::class)
+        ->except(['show']);
 
     // Statistiques détaillées
     Route::get('/statistiques', [

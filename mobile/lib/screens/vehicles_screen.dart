@@ -1,21 +1,23 @@
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
+
 import 'dart:convert';
 
 import '../config/api_config.dart';
+import '../services/api_upload_service.dart';
+import '../services/export_service.dart';
+import '../services/photo_url.dart';
 
 class VehiclesScreen extends StatefulWidget {
   final String token;
 
-  const VehiclesScreen({
-    super.key,
-    required this.token,
-  });
+  const VehiclesScreen({super.key, required this.token});
 
   @override
-  State<VehiclesScreen> createState() =>
-      _VehiclesScreenState();
+  State<VehiclesScreen> createState() => _VehiclesScreenState();
 }
 
 class _VehiclesScreenState extends State<VehiclesScreen> {
@@ -27,7 +29,6 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
 
   Map<String, String> get headers => {
     'Accept': 'application/json',
-    'Content-Type': 'application/json',
     'Authorization': 'Bearer ${widget.token}',
   };
 
@@ -46,18 +47,15 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
     });
 
     try {
-      final response = await http.get(
-        Uri.parse('${ApiConfig.baseUrl}/vehicles'),
-        headers: headers,
-      ).timeout(const Duration(seconds: 15));
+      final response = await http
+          .get(Uri.parse('${ApiConfig.baseUrl}/vehicles'), headers: headers)
+          .timeout(const Duration(seconds: 15));
 
       if (!mounted) return;
 
       if (response.statusCode == 200) {
         setState(() {
-          vehicules = jsonDecode(
-            utf8.decode(response.bodyBytes),
-          ) as List;
+          vehicules = jsonDecode(utf8.decode(response.bodyBytes)) as List;
         });
       } else {
         setState(() {
@@ -82,23 +80,15 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
   void message(String texte, Color couleur) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(texte),
-        backgroundColor: couleur,
-      ),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(texte), backgroundColor: couleur));
   }
 
-  Future<void> ouvrirFormulaire(
-    [Map<String, dynamic>? vehicule]
-  ) async {
+  Future<void> ouvrirFormulaire([Map<String, dynamic>? vehicule]) async {
     final resultat = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => VehicleFormScreen(
-          token: widget.token,
-          vehicule: vehicule,
-        ),
+        builder: (_) =>
+            VehicleFormScreen(token: widget.token, vehicule: vehicule),
       ),
     );
 
@@ -107,9 +97,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
     }
   }
 
-  Future<void> supprimerVehicule(
-    Map<String, dynamic> vehicule,
-  ) async {
+  Future<void> supprimerVehicule(Map<String, dynamic> vehicule) async {
     final confirmation = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -120,8 +108,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Annuler'),
           ),
           ElevatedButton(
@@ -129,8 +116,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
               backgroundColor: Colors.red,
               foregroundColor: Colors.white,
             ),
-            onPressed: () =>
-                Navigator.pop(dialogContext, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Supprimer'),
           ),
         ],
@@ -144,32 +130,29 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
     });
 
     try {
-      final response = await http.delete(
-        Uri.parse(
-          '${ApiConfig.baseUrl}/vehicles/${vehicule['id']}',
-        ),
-        headers: headers,
-      ).timeout(const Duration(seconds: 15));
+      final response = await http
+          .delete(
+            Uri.parse('${ApiConfig.baseUrl}/vehicles/${vehicule['id']}'),
+            headers: headers,
+          )
+          .timeout(const Duration(seconds: 15));
 
       if (!mounted) return;
 
-      if (response.statusCode == 200 ||
-          response.statusCode == 204) {
-        message(
-          'Véhicule supprimé avec succès.',
-          Colors.green,
-        );
+      if (response.statusCode == 200 || response.statusCode == 204) {
+        message('Véhicule supprimé avec succès.', Colors.green);
       } else {
+        final data = jsonDecode(utf8.decode(response.bodyBytes));
         message(
-          'Suppression impossible (${response.statusCode}).',
+          data is Map
+              ? data['message']?.toString() ??
+                    'Suppression impossible (${response.statusCode}).'
+              : 'Suppression impossible (${response.statusCode}).',
           Colors.red,
         );
       }
     } catch (e) {
-      message(
-        'Erreur de communication avec le serveur.',
-        Colors.red,
-      );
+      message('Erreur de communication avec le serveur.', Colors.red);
     } finally {
       if (mounted) {
         await chargerVehicules();
@@ -203,6 +186,37 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
     }
   }
 
+  Future<void> imprimerRapport() async {
+    try {
+      await ExportService.imprimerListeRapport(
+        titre: 'Rapport des véhicules',
+        entetes: const [
+          'N°',
+          'Marque',
+          'Modèle',
+          'Immatriculation',
+          'Année',
+          'Statut',
+          'Prix/jour USD',
+        ],
+        lignes: vehicules.map<List<String>>((item) {
+          final vehicle = item as Map;
+          return [
+            '${vehicle['id'] ?? ''}',
+            '${vehicle['marque'] ?? ''}',
+            '${vehicle['modele'] ?? ''}',
+            '${vehicle['immatriculation'] ?? ''}',
+            '${vehicle['annee'] ?? ''}',
+            libelleStatut(vehicle['statut']?.toString() ?? ''),
+            '${vehicle['prix_journalier'] ?? ''}',
+          ];
+        }).toList(),
+      );
+    } catch (error) {
+      message('Impression impossible : $error', Colors.red);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -214,10 +228,13 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
         foregroundColor: Colors.white,
         actions: [
           IconButton(
+            tooltip: 'Imprimer les véhicules',
+            onPressed: chargement ? null : imprimerRapport,
+            icon: const Icon(Icons.print),
+          ),
+          IconButton(
             tooltip: 'Actualiser',
-            onPressed: chargement
-                ? null
-                : chargerVehicules,
+            onPressed: chargement ? null : chargerVehicules,
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -226,9 +243,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: bleu,
         foregroundColor: Colors.white,
-        onPressed: chargement
-            ? null
-            : () => ouvrirFormulaire(),
+        onPressed: chargement ? null : () => ouvrirFormulaire(),
         icon: const Icon(Icons.add),
         label: const Text('Ajouter'),
       ),
@@ -239,9 +254,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
 
   Widget contenu() {
     if (chargement) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
+      return const Center(child: CircularProgressIndicator());
     }
 
     if (erreur != null) {
@@ -261,18 +274,14 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
     }
 
     if (vehicules.isEmpty) {
-      return const Center(
-        child: Text('Aucun véhicule enregistré.'),
-      );
+      return const Center(child: Text('Aucun véhicule enregistré.'));
     }
 
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
       itemCount: vehicules.length,
       itemBuilder: (context, index) {
-        final v = Map<String, dynamic>.from(
-          vehicules[index] as Map,
-        );
+        final v = Map<String, dynamic>.from(vehicules[index] as Map);
 
         return carteVehicule(v);
       },
@@ -299,19 +308,27 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                     color: const Color(0xFFE9EFF6),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(
-                    Icons.directions_car,
-                    color: bleu,
-                    size: 40,
-                  ),
+                  child: photoUri(v['photo']) == null
+                      ? const Icon(Icons.directions_car, color: bleu, size: 40)
+                      : ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.network(
+                            photoUri(v['photo']).toString(),
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const Icon(
+                              Icons.directions_car,
+                              color: bleu,
+                              size: 40,
+                            ),
+                          ),
+                        ),
                 ),
 
                 const SizedBox(width: 15),
 
                 Expanded(
                   child: Column(
-                    crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         '${v['marque']} ${v['modele']}',
@@ -378,9 +395,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                 ),
 
                 TextButton.icon(
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.red,
-                  ),
+                  style: TextButton.styleFrom(foregroundColor: Colors.red),
                   onPressed: () => supprimerVehicule(v),
                   icon: const Icon(Icons.delete),
                   label: const Text('Supprimer'),
@@ -398,19 +413,13 @@ class VehicleFormScreen extends StatefulWidget {
   final String token;
   final Map<String, dynamic>? vehicule;
 
-  const VehicleFormScreen({
-    super.key,
-    required this.token,
-    this.vehicule,
-  });
+  const VehicleFormScreen({super.key, required this.token, this.vehicule});
 
   @override
-  State<VehicleFormScreen> createState() =>
-      _VehicleFormScreenState();
+  State<VehicleFormScreen> createState() => _VehicleFormScreenState();
 }
 
-class _VehicleFormScreenState
-    extends State<VehicleFormScreen> {
+class _VehicleFormScreenState extends State<VehicleFormScreen> {
   static const bleu = Color(0xFF123B70);
 
   final formKey = GlobalKey<FormState>();
@@ -419,6 +428,7 @@ class _VehicleFormScreenState
 
   String statut = 'disponible';
   bool enregistrement = false;
+  XFile? photoSelectionnee;
 
   final Map<String, String> libelles = {
     'marque': 'Marque',
@@ -431,15 +441,11 @@ class _VehicleFormScreenState
     'nombre_places': 'Nombre de places',
     'kilometrage': 'Kilométrage',
     'prix_journalier': 'Prix journalier (USD)',
-    'photo': 'Adresse ou chemin de la photo',
+    'photo': 'URL de la photo (facultatif)',
     'description': 'Description',
   };
 
-  final champsEntiers = {
-    'annee',
-    'nombre_places',
-    'kilometrage',
-  };
+  final champsEntiers = {'annee', 'nombre_places', 'kilometrage'};
 
   @override
   void initState() {
@@ -451,8 +457,7 @@ class _VehicleFormScreenState
       );
     }
 
-    statut = widget.vehicule?['statut']?.toString()
-        ?? 'disponible';
+    statut = widget.vehicule?['statut']?.toString() ?? 'disponible';
   }
 
   @override
@@ -480,11 +485,8 @@ class _VehicleFormScreenState
       if (champsEntiers.contains(cle)) {
         data[cle] = int.parse(valeur);
       } else if (cle == 'prix_journalier') {
-        data[cle] = double.parse(
-          valeur.replaceAll(',', '.'),
-        );
-      } else if (cle == 'photo' ||
-          cle == 'description') {
+        data[cle] = double.parse(valeur.replaceAll(',', '.'));
+      } else if (cle == 'photo' || cle == 'description') {
         data[cle] = valeur.isEmpty ? null : valeur;
       } else {
         data[cle] = valeur;
@@ -500,29 +502,21 @@ class _VehicleFormScreenState
     };
 
     try {
-      final http.Response response;
-
-      if (widget.vehicule == null) {
-        response = await http.post(
-          Uri.parse('${ApiConfig.baseUrl}/vehicles'),
-          headers: headers,
-          body: jsonEncode(data),
-        ).timeout(const Duration(seconds: 15));
-      } else {
-        response = await http.put(
-          Uri.parse(
-            '${ApiConfig.baseUrl}/vehicles/'
-            '${widget.vehicule!['id']}',
-          ),
-          headers: headers,
-          body: jsonEncode(data),
-        ).timeout(const Duration(seconds: 15));
-      }
+      final response = await ApiUploadService.send(
+        uri: Uri.parse(
+          widget.vehicule == null
+              ? '${ApiConfig.baseUrl}/vehicles'
+              : '${ApiConfig.baseUrl}/vehicles/${widget.vehicule!['id']}',
+        ),
+        method: widget.vehicule == null ? 'POST' : 'PUT',
+        headers: headers,
+        data: data,
+        image: photoSelectionnee,
+      ).timeout(const Duration(seconds: 30));
 
       if (!mounted) return;
 
-      if (response.statusCode == 200 ||
-          response.statusCode == 201) {
+      if (response.statusCode == 200 || response.statusCode == 201) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Véhicule enregistré avec succès.'),
@@ -532,13 +526,10 @@ class _VehicleFormScreenState
 
         Navigator.pop(context, true);
       } else {
-        String texte =
-            'Enregistrement impossible (${response.statusCode}).';
+        String texte = 'Enregistrement impossible (${response.statusCode}).';
 
         try {
-          final resultat = jsonDecode(
-            utf8.decode(response.bodyBytes),
-          );
+          final resultat = jsonDecode(utf8.decode(response.bodyBytes));
 
           if (resultat is Map) {
             texte = resultat['message']?.toString() ?? texte;
@@ -546,9 +537,11 @@ class _VehicleFormScreenState
             final erreurs = resultat['errors'];
 
             if (erreurs is Map) {
-              texte = erreurs.values.map((e) {
-                return e is List ? e.join('\n') : e.toString();
-              }).join('\n');
+              texte = erreurs.values
+                  .map((e) {
+                    return e is List ? e.join('\n') : e.toString();
+                  })
+                  .join('\n');
             }
           }
         } catch (_) {
@@ -556,10 +549,7 @@ class _VehicleFormScreenState
         }
 
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(texte),
-            backgroundColor: Colors.red,
-          ),
+          SnackBar(content: Text(texte), backgroundColor: Colors.red),
         );
       }
     } catch (e) {
@@ -581,19 +571,17 @@ class _VehicleFormScreenState
   }
 
   Widget champ(String cle, String libelle) {
-    final numerique = champsEntiers.contains(cle) ||
-        cle == 'prix_journalier';
+    final numerique = champsEntiers.contains(cle) || cle == 'prix_journalier';
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 15),
       child: TextFormField(
         controller: champs[cle],
         enabled: !enregistrement,
+        onChanged: cle == 'photo' ? (_) => setState(() {}) : null,
         maxLines: cle == 'description' ? 3 : 1,
         keyboardType: numerique
-            ? TextInputType.numberWithOptions(
-                decimal: cle == 'prix_journalier',
-              )
+            ? TextInputType.numberWithOptions(decimal: cle == 'prix_journalier')
             : TextInputType.text,
 
         decoration: InputDecoration(
@@ -623,8 +611,7 @@ class _VehicleFormScreenState
               return 'Saisissez un nombre entier';
             }
 
-            if (cle == 'annee' &&
-                (nombre < 1900 || nombre > 2100)) {
+            if (cle == 'annee' && (nombre < 1900 || nombre > 2100)) {
               return 'Année invalide';
             }
 
@@ -636,9 +623,7 @@ class _VehicleFormScreenState
               return 'Kilométrage invalide';
             }
           } else if (cle == 'prix_journalier') {
-            final prix = double.tryParse(
-              texte.replaceAll(',', '.'),
-            );
+            final prix = double.tryParse(texte.replaceAll(',', '.'));
 
             if (prix == null || !prix.isFinite || prix < 0) {
               return 'Prix invalide';
@@ -650,6 +635,60 @@ class _VehicleFormScreenState
           return null;
         },
       ),
+    );
+  }
+
+  Future<void> choisirPhoto() async {
+    try {
+      final image = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+        maxWidth: 1600,
+        maxHeight: 1600,
+      );
+
+      if (image != null && mounted) {
+        setState(() {
+          photoSelectionnee = image;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Sélection de la photo impossible : $error'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Widget apercuPhoto() {
+    if (photoSelectionnee != null) {
+      return FutureBuilder<Uint8List>(
+        future: photoSelectionnee!.readAsBytes(),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData) {
+            return const SizedBox(
+              height: 120,
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+
+          return Image.memory(snapshot.data!, height: 160, fit: BoxFit.cover);
+        },
+      );
+    }
+
+    final uri = photoUri(champs['photo']?.text);
+    if (uri == null) return const SizedBox.shrink();
+
+    return Image.network(
+      uri.toString(),
+      height: 160,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => const SizedBox.shrink(),
     );
   }
 
@@ -672,9 +711,7 @@ class _VehicleFormScreenState
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Container(
-            constraints: const BoxConstraints(
-              maxWidth: 650,
-            ),
+            constraints: const BoxConstraints(maxWidth: 650),
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: Colors.white,
@@ -685,17 +722,42 @@ class _VehicleFormScreenState
               key: formKey,
               child: Column(
                 children: [
-                  const Icon(
-                    Icons.directions_car,
-                    size: 65,
-                    color: bleu,
-                  ),
+                  const Icon(Icons.directions_car, size: 65, color: bleu),
 
                   const SizedBox(height: 20),
 
-                  ...libelles.entries.map(
-                    (e) => champ(e.key, e.value),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: apercuPhoto(),
                   ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 10,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: enregistrement ? null : choisirPhoto,
+                        icon: const Icon(Icons.photo_library_outlined),
+                        label: const Text('Choisir une photo'),
+                      ),
+                      if (photoSelectionnee != null ||
+                          (champs['photo']?.text.isNotEmpty ?? false))
+                        TextButton.icon(
+                          onPressed: enregistrement
+                              ? null
+                              : () {
+                                  setState(() {
+                                    photoSelectionnee = null;
+                                    champs['photo']!.clear();
+                                  });
+                                },
+                          icon: const Icon(Icons.delete_outline),
+                          label: const Text('Retirer la photo'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 15),
+
+                  ...libelles.entries.map((e) => champ(e.key, e.value)),
 
                   DropdownButtonFormField<String>(
                     initialValue: statut,
@@ -709,10 +771,7 @@ class _VehicleFormScreenState
                         value: 'disponible',
                         child: Text('Disponible'),
                       ),
-                      DropdownMenuItem(
-                        value: 'loue',
-                        child: Text('Loué'),
-                      ),
+                      DropdownMenuItem(value: 'loue', child: Text('Loué')),
                       DropdownMenuItem(
                         value: 'maintenance',
                         child: Text('En maintenance'),
@@ -739,9 +798,7 @@ class _VehicleFormScreenState
                         foregroundColor: Colors.white,
                       ),
 
-                      onPressed: enregistrement
-                          ? null
-                          : enregistrer,
+                      onPressed: enregistrement ? null : enregistrer,
 
                       icon: enregistrement
                           ? const SizedBox(
@@ -755,9 +812,7 @@ class _VehicleFormScreenState
                           : const Icon(Icons.save),
 
                       label: Text(
-                        enregistrement
-                            ? 'Enregistrement...'
-                            : 'Enregistrer',
+                        enregistrement ? 'Enregistrement...' : 'Enregistrer',
                       ),
                     ),
                   ),

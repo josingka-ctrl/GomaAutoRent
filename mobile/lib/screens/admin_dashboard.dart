@@ -9,6 +9,7 @@ import 'vehicles_screen.dart';
 import 'reservations_screen.dart';
 import 'clients_screen.dart';
 import 'statistiques_screen.dart';
+import 'users_screen.dart';
 
 class AdminDashboard extends StatefulWidget {
   final String nom;
@@ -271,6 +272,16 @@ class _AdminDashboardState extends State<AdminDashboard> {
     if (mounted) {
       await chargerStatistiques();
     }
+  }
+
+  Future<void> ouvrirUtilisateurs() async {
+    if (deconnexionEnCours) return;
+
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => UsersScreen(token: widget.token),
+      ),
+    );
   }
 
   // STATISTIQUES DETAILLEES
@@ -1002,6 +1013,13 @@ class _AdminDashboardState extends State<AdminDashboard> {
           ),
 
           elementMenu(
+            Icons.manage_accounts,
+            'Utilisateurs',
+            'utilisateurs',
+            grandEcran,
+          ),
+
+          elementMenu(
             Icons.bar_chart,
             'Statistiques',
             'statistiques',
@@ -1081,6 +1099,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
                 case 'clients':
                   await ouvrirClients();
+                  break;
+
+                case 'utilisateurs':
+                  await ouvrirUtilisateurs();
                   break;
 
                 case 'statistiques':
